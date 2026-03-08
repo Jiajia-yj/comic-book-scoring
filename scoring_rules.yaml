@@ -1,0 +1,108 @@
+version: 1
+scale:
+  min: 0
+  max: 10
+base_score: 10.0
+
+dimensions:
+  crease:
+    label: Cover creases
+    weight: 1.4
+    levels:
+      none: 0.0
+      minor: 0.3
+      moderate: 0.7
+      severe: 1.2
+
+  spine_wear:
+    label: Spine wear
+    weight: 1.3
+    levels:
+      none: 0.0
+      minor: 0.3
+      moderate: 0.8
+      severe: 1.3
+
+  corner_damage:
+    label: Corner damage
+    weight: 1.0
+    levels:
+      none: 0.0
+      minor: 0.2
+      moderate: 0.5
+      severe: 0.9
+
+  tears:
+    label: Tears
+    weight: 1.5
+    levels:
+      none: 0.0
+      minor: 0.4
+      moderate: 0.9
+      severe: 1.5
+
+  stains:
+    label: Stains / discoloration
+    weight: 1.2
+    levels:
+      none: 0.0
+      minor: 0.3
+      moderate: 0.7
+      severe: 1.1
+
+  page_yellowing:
+    label: Page yellowing
+    weight: 0.8
+    levels:
+      none: 0.0
+      minor: 0.2
+      moderate: 0.5
+      severe: 0.8
+
+  binding_damage:
+    label: Binding / staple damage
+    weight: 1.4
+    levels:
+      none: 0.0
+      minor: 0.4
+      moderate: 0.9
+      severe: 1.4
+
+critical_flags:
+  missing_pages:
+    penalty: 2.5
+    summary: Missing pages significantly reduce collectible value.
+  restored_or_repaired:
+    penalty: 1.2
+    summary: Restoration/repair lowers raw condition score.
+  writing_or_stamp_inside:
+    penalty: 0.8
+    summary: Interior writing/stamp reduces grade.
+
+photo_quality:
+  clear_and_complete:
+    score: 1.0
+  partial_or_slightly_blurry:
+    score: 0.7
+  blurry_or_incomplete:
+    score: 0.4
+
+confidence_thresholds:
+  high:
+    min: 0.85
+  medium:
+    min: 0.65
+
+recommendation_rules:
+  - if_score_gte: 8.0
+    min_confidence: medium
+    recommendation: potentially worth professional submission
+  - if_score_gte: 6.5
+    min_confidence: low
+    recommendation: suitable for raw sale
+  - if_score_gte: 5.0
+    min_confidence: low
+    recommendation: consider pressing/cleaning
+  - if_score_gte: 0.0
+    min_confidence: low
+    recommendation: likely not worth grading

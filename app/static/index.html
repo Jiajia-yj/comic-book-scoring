@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Comic Book Scoring MVP</title>
+    <style>
+      :root {
+        --bg: #f2f5f9;
+        --card: #ffffff;
+        --ink: #13233a;
+        --accent: #0b6efd;
+        --muted: #6b7788;
+        --ok: #117d3f;
+      }
+      body {
+        margin: 0;
+        font-family: "Avenir Next", "Segoe UI", sans-serif;
+        background: linear-gradient(180deg, #f7fafc 0%, #e9eff7 100%);
+        color: var(--ink);
+      }
+      .wrap {
+        max-width: 980px;
+        margin: 24px auto;
+        padding: 0 16px;
+      }
+      .grid {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      }
+      .card {
+        background: var(--card);
+        border-radius: 12px;
+        padding: 16px;
+        box-shadow: 0 10px 25px rgba(12, 39, 72, 0.08);
+      }
+      h1 { margin: 0 0 10px; }
+      h2 { margin: 0 0 12px; font-size: 1.1rem; }
+      .row { margin-bottom: 10px; }
+      label { font-size: 0.92rem; display: block; margin-bottom: 4px; }
+      select, button {
+        width: 100%;
+        border-radius: 8px;
+        border: 1px solid #cfd7e3;
+        padding: 8px 10px;
+        font-size: 0.95rem;
+      }
+      button {
+        border: 0;
+        background: var(--accent);
+        color: #fff;
+        font-weight: 600;
+        cursor: pointer;
+        margin-top: 8px;
+      }
+      button:hover { opacity: 0.94; }
+      .chatbox {
+        border: 1px solid #d7dfeb;
+        border-radius: 10px;
+        padding: 10px;
+        margin: 12px 0;
+        background: #f9fbff;
+      }
+      .chatlog {
+        max-height: 170px;
+        overflow-y: auto;
+        padding-right: 6px;
+        margin-bottom: 10px;
+      }
+      .bubble {
+        margin: 6px 0;
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-size: 0.9rem;
+      }
+      .bot { background: #eaf2ff; }
+      .user {
+        background: #e8f8ef;
+        text-align: right;
+      }
+      .chat-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .chat-actions button {
+        margin-top: 0;
+      }
+      .result p { margin: 8px 0; }
+      .score {
+        font-size: 2rem;
+        font-weight: 700;
+      }
+      .muted { color: var(--muted); }
+      .ok { color: var(--ok); }
+      pre {
+        background: #0f2136;
+        color: #d5e5ff;
+        border-radius: 8px;
+        padding: 10px;
+        overflow: auto;
+        font-size: 0.8rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Comic Book Scoring</h1>
+      <p class="muted">MVP: rule-based score + explainability + confidence + resale/grading suggestion</p>
+      <div class="grid">
+        <form id="scoreForm" class="card"></form>
+        <div class="card result">
+          <h2>Report</h2>
+          <p class="score" id="scoreText">- / 10</p>
+          <p><strong>Condition:</strong> <span id="summaryText">-</span></p>
+          <p><strong>Confidence:</strong> <span id="confidenceText">-</span></p>
+          <p><strong>Suggestion:</strong> <span id="recommendText">-</span></p>
+          <p><strong>Main deductions:</strong></p>
+          <ul id="deductionsList"></ul>
+          <h2>Raw breakdown</h2>
+          <pre id="breakdown">{}</pre>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const dimensions = [
+        ["crease", "Cover creases"],
+        ["spine_wear", "Spine wear"],
+        ["corner_damage", "Corner damage"],
+        ["tears", "Tears"],
+        ["stains", "Stains / discoloration"],
+        ["page_yellowing", "Page yellowing"],
+        ["binding_damage", "Binding / staple damage"],
+      ];
+      const levels = ["none", "minor", "moderate", "severe"];
+
+      const form = document.getElementById("scoreForm");
+      form.innerHTML = `
+        <h2>Input</h2>
+        <div class="row">
+          <label>Photo quality</label>
+          <select id="photo_quality">
+            <option value="clear_and_complete">Clear and complete</option>
+            <option value="partial_or_slightly_blurry">Partial or slightly blurry</option>
+            <option value="blurry_or_incomplete">Blurry or incomplete</option>
+          </select>
+        </div>
+        ${dimensions.map(([k, label]) => `
+          <div class="row">
+            <label>${label}</label>
+            <select id="${k}">
+              ${levels.map(v => `<option value="${v}">${v}</option>`).join("")}
+            </select>
+          </div>
+        `).join("")}
+        <div class="row">
+          <label>Follow-up chat questions</label>
+          <div class="chatbox">
+            <div id="chatLog" class="chatlog"></div>
+            <div class="chat-actions">
+              <button type="button" id="chatYesBtn">Yes</button>
+              <button type="button" id="chatNoBtn">No</button>
+            </div>
+          </div>
+          <p id="chatStatus" class="muted">Answer all 3 chat questions before scoring.</p>
+        </div>
+        <button type="submit">Score this comic</button>
+      `;
+
+      const chatQuestions = [
+        { key: "missing_pages", text: "Is there any missing page?" },
+        { key: "restored_or_repaired", text: "Has this comic been restored or repaired?" },
+        { key: "writing_or_stamp_inside", text: "Any writing or stamp inside pages?" },
+      ];
+      const chatAnswers = {
+        missing_pages: null,
+        restored_or_repaired: null,
+        writing_or_stamp_inside: null,
+      };
+      let currentQuestion = 0;
+
+      const chatLog = document.getElementById("chatLog");
+      const chatStatus = document.getElementById("chatStatus");
+      const chatYesBtn = document.getElementById("chatYesBtn");
+      const chatNoBtn = document.getElementById("chatNoBtn");
+
+      function addBubble(text, who) {
+        const div = document.createElement("div");
+        div.className = `bubble ${who}`;
+        div.textContent = text;
+        chatLog.appendChild(div);
+        chatLog.scrollTop = chatLog.scrollHeight;
+      }
+
+      function askNextQuestion() {
+        if (currentQuestion >= chatQuestions.length) {
+          chatStatus.textContent = "Chat completed. You can submit scoring now.";
+          chatYesBtn.disabled = true;
+          chatNoBtn.disabled = true;
+          return;
+        }
+        addBubble(chatQuestions[currentQuestion].text, "bot");
+        chatStatus.textContent = `Question ${currentQuestion + 1} of ${chatQuestions.length}`;
+      }
+
+      function answerCurrentQuestion(answer) {
+        if (currentQuestion >= chatQuestions.length) return;
+        const q = chatQuestions[currentQuestion];
+        chatAnswers[q.key] = answer;
+        addBubble(answer ? "Yes" : "No", "user");
+        currentQuestion += 1;
+        askNextQuestion();
+      }
+
+      chatYesBtn.addEventListener("click", () => answerCurrentQuestion(true));
+      chatNoBtn.addEventListener("click", () => answerCurrentQuestion(false));
+      askNextQuestion();
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (Object.values(chatAnswers).some((v) => v === null)) {
+          alert("Please finish the 3 chat follow-up questions first.");
+          return;
+        }
+
+        const defects = {};
+        for (const [key] of dimensions) defects[key] = document.getElementById(key).value;
+
+        const payload = {
+          photo_quality: document.getElementById("photo_quality").value,
+          defects,
+          missing_pages: chatAnswers.missing_pages,
+          restored_or_repaired: chatAnswers.restored_or_repaired,
+          writing_or_stamp_inside: chatAnswers.writing_or_stamp_inside,
+        };
+
+        const res = await fetch("/score", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        const data = await res.json();
+        document.getElementById("scoreText").textContent = `${data.score} / 10`;
+        document.getElementById("summaryText").textContent = data.condition_summary;
+        document.getElementById("confidenceText").textContent = data.confidence;
+        document.getElementById("recommendText").textContent = data.recommendation;
+
+        const ul = document.getElementById("deductionsList");
+        ul.innerHTML = "";
+        const items = data.major_deductions.length ? data.major_deductions : ["No notable deductions"];
+        for (const item of items) {
+          const li = document.createElement("li");
+          li.textContent = item;
+          ul.appendChild(li);
+        }
+
+        document.getElementById("breakdown").textContent = JSON.stringify(data.breakdown, null, 2);
+      });
+    </script>
+  </body>
+</html>
